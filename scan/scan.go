@@ -1,8 +1,18 @@
 // Package scan builds a Rockbox database from the files on a player, the way
 // the player's own "Update Now" / "Initialize Now" does, but on a computer.
 //
+// [Build] walks the player's storage with the player's folder rules (hidden
+// folders, __MACOSX and root trash folders are skipped; database.ignore and
+// database.unignore are honoured), reads each new or changed file with the
+// metadata package, and returns a [tagcache.Database]. Nothing is written:
+// pass the result to [tagcache.Encode] and [tagcache.WriteDir].
+//
 // Runtime statistics (play counts, ratings, resume positions) only exist in
-// the database, so Build carries them over from the previous database.
+// the database, so Build carries them over from [Options.Previous], also to
+// files that were renamed (see [Options.Rename] and [Options.MatchRenames]).
+//
+// [Compare] diffs a built database with the one the player made, which is the
+// way to check that this package agrees with a given player.
 package scan
 
 import (

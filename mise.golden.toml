@@ -1,0 +1,6 @@
+# Extra tools for regenerating the golden files (MISE_ENV=golden).
+# conda-forge's ffmpeg is built with libopus and libmp3lame, which gengolden
+# needs to render the fixture as .opus and .mp3.
+
+[tools]
+"conda:ffmpeg" = "latest"

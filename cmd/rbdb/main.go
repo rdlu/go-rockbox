@@ -1,12 +1,23 @@
-// Command rbdb inspects a Rockbox database (.rockbox/database_*.tcd).
+// Command rbdb inspects a Rockbox database (.rockbox/database_*.tcd) and can
+// rebuild it on a computer.
 //
-//	rbdb stats  <player>           header, counts, most played tracks
-//	rbdb dump   [--json] <player>  every entry
-//	rbdb tags   <player> <tag>     the raw entries of one tag file
-//	rbdb verify [--json] <player>  database vs. audio files on the player
+//	rbdb stats  <player>                 header, counts, most played tracks
+//	rbdb dump   [--json] <player>        every entry
+//	rbdb tags   [--json] <player> <tag>  the raw entries of one tag file
+//	rbdb verify [--json] <player>        database vs. audio files on the player
+//	rbdb build  [--write] [--compare] [--json] <player>
 //
 // <player> is the player's root (the folder holding .rockbox) or the
-// .rockbox folder itself.
+// .rockbox folder itself. Flags go before it.
+//
+// build is a dry run unless --write is given. With --write it backs up the
+// existing database to .rockbox/database-backups (keeping the last 10) and
+// installs the new one, keeping play statistics, the byte order and the
+// unique-tag convention of the old one. --compare re-reads every file and
+// lists how the result differs from the player's own database.
+//
+// Write only while the player's storage is mounted on a computer, never while
+// Rockbox is running from it.
 package main
 
 import (

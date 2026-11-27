@@ -1,0 +1,50 @@
+# Toolchain and tasks for go-rockbox. `mise install` sets up everything the
+# library, the CLI and the tests need; `mise tasks` lists the tasks.
+#
+# Regenerating the golden files also needs ffmpeg, which lives in
+# mise.golden.toml so that ordinary contributors don't download it:
+#   MISE_ENV=golden mise install
+# plus a C toolchain (gcc, make, perl) and a Rockbox source tree, which mise
+# does not manage. See CONTRIBUTING.md.
+
+[tools]
+go = "1.27.4" # keep in step with the go directive in go.mod
+
+[tasks.test]
+description = "Run the unit, golden and example tests"
+run = "go test ./..."
+
+[tasks.vet]
+description = "Check formatting and run go vet"
+run = [
+  'test -z "$(gofmt -l .)" || { gofmt -l .; echo "run: gofmt -w ."; exit 1; }',
+  "go vet ./...",
+]
+
+[tasks.check]
+description = "Everything CI should run"
+depends = ["vet", "test"]
+
+[tasks.fuzz]
+description = "Fuzz the database decoder (Ctrl-C to stop; pass -fuzztime=30s to limit)"
+run = "go test ./tagcache -run '^$' -fuzz FuzzReadFS"
+
+[tasks."test:player"]
+description = "Decode and re-encode a real player's database (ROCKBOX_DB=<player>/.rockbox)"
+run = "go test ./tagcache -run Real -v"
+
+[tasks."test:card"]
+description = "Rebuild a real card and diff every entry with the player's own (ROCKBOX_CARD=<player>)"
+run = "go test ./scan -run Card -v"
+
+[tasks.install]
+description = "Install the rbdb command into $GOBIN"
+run = "go install ./cmd/rbdb"
+
+[tasks.oracle]
+description = "Build Rockbox's database tool: mise run oracle <rockbox-src> <build-dir> [target]"
+run = "scripts/build-oracle.sh"
+
+[tasks.golden]
+description = "Regenerate testdata/golden: mise run golden -tool upstream=<path> [-tool firsttrack=<path>]"
+run = "go run ./internal/cmd/gengolden"
