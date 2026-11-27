@@ -15,6 +15,9 @@ type WriteOptions struct {
 	// BackupDir, when set, receives a copy of every existing database file
 	// before anything is replaced.
 	BackupDir string
+	// KeepBackups, when > 0, removes the oldest tagcache-* backups in
+	// BackupDir beyond this many.
+	KeepBackups int
 }
 
 // WriteDir installs encoded database files into dir (normally
@@ -33,6 +36,14 @@ func WriteDir(dir string, files map[string][]byte, o WriteOptions) error {
 	if o.BackupDir != "" {
 		if err := Backup(dir, o.BackupDir); err != nil {
 			return fmt.Errorf("backup: %w", err)
+		}
+		if o.KeepBackups > 0 {
+			old, _ := filepath.Glob(filepath.Join(o.BackupDir, "tagcache-*"))
+			sort.Strings(old) // timestamps sort chronologically
+			for len(old) > o.KeepBackups {
+				os.RemoveAll(old[0])
+				old = old[1:]
+			}
 		}
 	}
 	names := make([]string, 0, len(files))

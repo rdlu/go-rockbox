@@ -169,6 +169,15 @@ func TestWriteDir(t *testing.T) {
 	if err != nil || len(db.Entries) != 3 {
 		t.Fatalf("read back: %v %v", db, err)
 	}
+	for _, n := range []string{"tagcache-20000101-000000", "tagcache-20000102-000000"} {
+		os.MkdirAll(filepath.Join(backups, n), 0o755)
+	}
+	if err := WriteDir(dir, files, WriteOptions{BackupDir: backups, KeepBackups: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := filepath.Glob(filepath.Join(backups, "tagcache-*")); len(b) != 2 || filepath.Base(b[0]) != "tagcache-20000102-000000" {
+		t.Errorf("backups not pruned to the newest 2: %v", b)
+	}
 }
 
 func FuzzReadFS(f *testing.F) {

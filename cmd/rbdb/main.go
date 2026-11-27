@@ -275,7 +275,7 @@ func build(args []string, write, compare, asJSON bool) error {
 		return err
 	}
 	backups := filepath.Join(dir, "database-backups")
-	if err := tagcache.WriteDir(dir, files, tagcache.WriteOptions{BackupDir: backups}); err != nil {
+	if err := tagcache.WriteDir(dir, files, tagcache.WriteOptions{BackupDir: backups, KeepBackups: 10}); err != nil {
 		return err
 	}
 	fmt.Printf("written to %s (previous database backed up in %s)\n", dir, backups)
