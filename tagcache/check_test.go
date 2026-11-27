@@ -1,16 +1,14 @@
-package main
+package tagcache
 
 import (
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
-
-	"github.com/rdlu/go-rockbox/tagcache"
 )
 
 func TestMangle(t *testing.T) {
-	if got := mangle("/Music/a – b 🎃.opus"); got != "/Music/a – b ??.opus" {
+	if got := Mangle("/Music/a – b 🎃.opus"); got != "/Music/a – b ??.opus" {
 		t.Errorf("mangle = %q", got)
 	}
 }
@@ -21,11 +19,11 @@ func TestCheck(t *testing.T) {
 		os.MkdirAll(filepath.Join(root, filepath.Dir(p)), 0o755)
 		os.WriteFile(filepath.Join(root, p), nil, 0o644)
 	}
-	db := &tagcache.Database{Entries: []tagcache.Entry{
+	db := &Database{Entries: []Entry{
 		{Filename: "/Music/A/ok.opus"}, {Filename: "/Music/A/fun ??.opus"}, {Filename: "/Music/A/gone.opus"},
-		{Filename: "/Music/A/new.opus", Flags: tagcache.FlagDeleted},
+		{Filename: "/Music/A/new.opus", Flags: FlagDeleted},
 	}}
-	r, err := check(root, db)
+	r, err := Check(root, db)
 	if err != nil {
 		t.Fatal(err)
 	}

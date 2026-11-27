@@ -14,7 +14,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -159,69 +158,8 @@ func tags(dir, name string, asJSON bool) error {
 	return nil
 }
 
-// Extensions of audio formats Rockbox indexes.
-var audioExt = map[string]bool{
-	".mp3": true, ".mp2": true, ".mpa": true, ".ogg": true, ".oga": true, ".opus": true,
-	".flac": true, ".m4a": true, ".m4b": true, ".mp4": true, ".aac": true, ".wav": true,
-	".wv": true, ".ape": true, ".mpc": true, ".wma": true, ".aiff": true, ".aif": true,
-	".tta": true, ".spx": true, ".alac": true,
-}
-
-// Report is the result of verify.
-type Report struct {
-	Indexed    int      `json:"indexed"`
-	NotIndexed []string `json:"not_indexed"` // audio files the database does not know
-	Missing    []string `json:"missing"`     // database entries whose file is gone
-	Mangled    []string `json:"mangled"`     // indexed under a name with characters replaced by '?'
-}
-
-// check classifies the audio files under root against the database.
-func check(root string, db *tagcache.Database) (*Report, error) {
-	disk := map[string]bool{}
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() && strings.HasPrefix(d.Name(), ".") && p != root {
-			return filepath.SkipDir
-		}
-		if !d.IsDir() && audioExt[strings.ToLower(filepath.Ext(p))] {
-			rel, _ := filepath.Rel(root, p)
-			disk["/"+filepath.ToSlash(rel)] = true
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	indexed := map[string]bool{}
-	for _, e := range db.Live() {
-		indexed[e.Filename] = true
-	}
-	var r Report
-	for p := range disk {
-		switch {
-		case indexed[p]:
-			r.Indexed++
-		case indexed[mangle(p)]:
-			r.Mangled = append(r.Mangled, p)
-		default:
-			r.NotIndexed = append(r.NotIndexed, p)
-		}
-	}
-	for p := range indexed {
-		if !disk[p] && !strings.Contains(p, "?") {
-			r.Missing = append(r.Missing, p)
-		}
-	}
-	sort.Strings(r.NotIndexed)
-	sort.Strings(r.Missing)
-	sort.Strings(r.Mangled)
-	return &r, nil
-}
-
 func verify(root string, db *tagcache.Database, asJSON bool) error {
-	r, err := check(root, db)
+	r, err := tagcache.Check(root, db)
 	if err != nil {
 		return err
 	}
@@ -242,20 +180,6 @@ func verify(root string, db *tagcache.Database, asJSON bool) error {
 	section("missing", "indexed but deleted from the player; Update Now removes them", r.Missing)
 	section("mangled names", "the player stored characters outside the Basic Multilingual Plane (emoji) as '?'; playing them from the database may fail, renaming avoids it", r.Mangled)
 	return nil
-}
-
-// mangle reproduces how the player's filesystem layer reports names with
-// characters outside the BMP (emoji): each UTF-16 surrogate becomes '?'.
-func mangle(p string) string {
-	var b strings.Builder
-	for _, r := range p {
-		if r > 0xFFFF {
-			b.WriteString("??")
-		} else {
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
 }
 
 func writeJSON(v any) error {
