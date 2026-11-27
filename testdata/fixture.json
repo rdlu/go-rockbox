@@ -7,7 +7,7 @@
     {"path": "Music/Artist A/2020 - First/03. ID.opus", "tags": {"TITLE": "ID", "ARTIST": "Artist A", "ALBUM": "First", "ALBUMARTIST": "Artist A", "GENRE": "pop", "DATE": "2020", "TRACKNUMBER": "3"}},
     {"path": "Music/Artist A/2020 - First/04. ID.opus", "tags": {"TITLE": "ID", "ARTIST": "Artist A", "ALBUM": "First", "ALBUMARTIST": "Artist A", "GENRE": "Pop", "DATE": "2020", "TRACKNUMBER": "4"}},
     {"path": "Music/Artist A/2020 - First/05. id.opus", "tags": {"TITLE": "id", "ARTIST": "Artist A", "ALBUM": "First", "ALBUMARTIST": "Artist A", "DATE": "2020", "TRACKNUMBER": "5"}},
-    {"path": "Music/ARTIST A/2021 - Second/01. Again.opus", "tags": {"TITLE": "Again", "ARTIST": "ARTIST A", "ALBUM": "Second", "ALBUMARTIST": "ARTIST A", "DATE": "2021", "TRACKNUMBER": "1"}},
+    {"path": "Music/Artist A (caps)/2021 - Second/01. Again.opus", "tags": {"TITLE": "Again", "ARTIST": "ARTIST A", "ALBUM": "Second", "ALBUMARTIST": "ARTIST A", "DATE": "2021", "TRACKNUMBER": "1"}},
     {"path": "Music/Solo/Lonely.opus", "tags": {"TITLE": "Lonely", "ALBUM": "Solo", "ALBUMARTIST": "Only Album Artist", "GROUPING": "Group G"}},
     {"path": "Music/Björk/1997 - Ägypten/01. Émoji 🎃.opus", "tags": {"TITLE": "Émoji 🎃", "ARTIST": "Björk", "ALBUM": "Ägypten", "DATE": "1997", "TRACKNUMBER": "1"}},
     {"path": "Music/Misc/!!! - Bang.opus", "tags": {"TITLE": "Bang", "ARTIST": "!!!", "TRACKNUMBER": "7"}},
