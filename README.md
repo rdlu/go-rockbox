@@ -1,9 +1,12 @@
 # go-rockbox
 
-Go tools for [Rockbox](https://www.rockbox.org) players. This repo currently
-contains one package:
+Go tools for [Rockbox](https://www.rockbox.org) players:
 
 - **`tagcache`** reads and writes the Rockbox database (`.rockbox/database_*.tcd`).
+- **`metadata`** reads audio files the way Rockbox's own parsers do (Ogg
+  Vorbis/Opus, FLAC, MP4/AAC/ALAC, MP3).
+- **`scan`** builds a player's database on a computer, as *Database → Update
+  Now* would, in seconds instead of minutes.
 
 ```go
 db, err := tagcache.ReadDir("/run/media/me/PLAYER/.rockbox")
@@ -34,6 +37,44 @@ The format is described in the [`tagcache` package documentation](tagcache/doc.g
 Rockbox keeps the database open while it runs. Only write to a player's
 database while its storage is mounted on a computer.
 
+## Building the database on a computer
+
+A player re-reads every changed file to update its database, which is slow
+on a small CPU. `scan.Build` does the same work on a computer:
+
+```go
+prev, _ := tagcache.ReadDir(root + "/.rockbox")
+db, report, err := scan.Build(ctx, root, scan.Options{Previous: prev, MatchRenames: true})
+files, _ := tagcache.Encode(db, tagcache.EncodeOptions{ByteOrder: prev.ByteOrder})
+tagcache.WriteDir(root+"/.rockbox", files, tagcache.WriteOptions{BackupDir: "…"})
+```
+
+- **The same entries as the player:** `metadata` is a port of Rockbox's
+  parsers, quirks included:
+  - the first value of a repeated tag wins;
+  - values are truncated to the player's buffer sizes;
+  - strings are NFC-normalised;
+  - length and bitrate use the player's formulas (an Opus file's length
+    includes its pre-skip, an Ogg file's bitrate excludes its comments, and
+    so on).
+- **What "the same" was checked against:**
+  - the fixture library: the built database is byte-identical to the one
+    Rockbox's tool writes;
+  - a real 2,973-track HiBy R1 card: every field of every opus, m4a and flac
+    entry matches.
+- **Folder rules, as on the player:** hidden folders, `__MACOSX` and the root
+  trash folders are skipped, and `database.ignore` / `database.unignore` are
+  honoured.
+- **Statistics are kept:**
+  - files with the same path and mtime reuse their entry without being read;
+  - runtime statistics carry over;
+  - `MatchRenames` moves them to a renamed file with the same title, artist,
+    album and length.
+- **Odd file names:** `Mangle` stores names with emoji as the HiBy R1 sees
+  them (`??`). `DetectMangle` tells whether a player does this.
+- **Unreadable files:** a file that cannot be parsed keeps its previous
+  entry, and the report lists it.
+
 ## rbdb
 
 ```
@@ -43,6 +84,8 @@ rbdb stats  /run/media/me/PLAYER   # counts, most played
 rbdb dump   /run/media/me/PLAYER   # every entry (--json)
 rbdb tags   /run/media/me/PLAYER artist
 rbdb verify /run/media/me/PLAYER   # files not indexed, missing, or mangled
+rbdb build  /run/media/me/PLAYER   # rebuild the database here (dry run; --write to install)
+rbdb build --compare /run/media/me/PLAYER   # re-read everything, diff with the player's own
 ```
 
 `verify` lists three kinds of problems:
@@ -72,11 +115,15 @@ The tests check this package against Rockbox itself:
   - tag-file invariants (sorting, padding, de-duplication, `idx_id` back-references);
   - both byte orders round-trip;
   - `WriteDir` behaves as described;
-  - the decoder survives fuzzing.
+  - the decoder survives fuzzing;
+  - `scan.Build` on the rendered fixture audio (`testdata/tree`) produces
+    the golden databases byte for byte, keeps statistics across renames, and
+    applies the ignore and mangle rules.
 
 ```
 go test ./...
 ROCKBOX_DB=/run/media/me/PLAYER/.rockbox go test ./tagcache -run Real   # a real player
+ROCKBOX_CARD=/run/media/me/PLAYER go test ./scan -run Card -v          # every entry vs. the player's own database
 go test ./tagcache -fuzz FuzzReadFS
 ```
 

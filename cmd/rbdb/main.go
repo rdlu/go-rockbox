@@ -10,10 +10,13 @@
 package main
 
 import (
+	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -21,6 +24,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/rdlu/go-rockbox/scan"
 	"github.com/rdlu/go-rockbox/tagcache"
 )
 
@@ -31,6 +35,11 @@ Usage:
   rbdb dump   [--json] <player>     every entry
   rbdb tags   [--json] <player> <tag>  raw entries of one tag file (artist, album, …)
   rbdb verify [--json] <player>     compare the database with the audio files
+  rbdb build  [--write] [--compare] [--json] <player>
+                                    build the database on this computer from the
+                                    player's files (keeps play statistics);
+                                    --compare re-reads every file and diffs the
+                                    result with the player's own database
 
 <player> is the player's root (holding .rockbox) or the .rockbox folder.
 `
@@ -43,6 +52,8 @@ func main() {
 	cmd, args := os.Args[1], os.Args[2:]
 	fl := flag.NewFlagSet(cmd, flag.ExitOnError)
 	asJSON := fl.Bool("json", false, "JSON output")
+	write := fl.Bool("write", false, "build: write the new database (backing up the old one)")
+	compare := fl.Bool("compare", false, "build: re-read all files and compare with the existing database")
 	fl.Parse(args)
 	args = fl.Args()
 
@@ -56,6 +67,8 @@ func main() {
 		err = withDB(args, 2, func(root, dir string, db *tagcache.Database) error { return tags(dir, args[1], *asJSON) })
 	case "verify":
 		err = withDB(args, 1, func(root, dir string, db *tagcache.Database) error { return verify(root, db, *asJSON) })
+	case "build":
+		err = build(args, *write, *compare, *asJSON)
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 		return
@@ -179,6 +192,93 @@ func verify(root string, db *tagcache.Database, asJSON bool) error {
 	section("not indexed", "run Database → Update Now on the player", r.NotIndexed)
 	section("missing", "indexed but deleted from the player; Update Now removes them", r.Missing)
 	section("mangled names", "the player stored characters outside the Basic Multilingual Plane (emoji) as '?'; playing them from the database may fail, renaming avoids it", r.Mangled)
+	return nil
+}
+
+func build(args []string, write, compare, asJSON bool) error {
+	if len(args) != 1 {
+		return errors.New("usage: rbdb build [--write] [--compare] <player>")
+	}
+	root, dir := locate(args[0])
+	prev, err := tagcache.ReadDir(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	start := time.Now()
+	db, rep, err := scan.Build(context.Background(), root, scan.Options{
+		Previous: prev, Reread: compare, MatchRenames: true, Mangle: scan.DetectMangle(root, prev),
+	})
+	if err != nil {
+		return err
+	}
+	took := time.Since(start).Round(time.Millisecond)
+	if compare && prev != nil {
+		c := scan.Compare(prev, db)
+		if asJSON {
+			return writeJSON(c)
+		}
+		fmt.Printf("built %d entries from %d files in %s\n", len(db.Entries), rep.Files, took)
+		fmt.Println(c)
+		fields := make([]string, 0, len(c.ByField))
+		for f := range c.ByField {
+			fields = append(fields, f)
+		}
+		sort.Strings(fields)
+		for _, f := range fields {
+			fmt.Printf("  %-16s %d\n", f, c.ByField[f])
+		}
+		shown := map[string]int{}
+		for _, d := range c.Differences {
+			if shown[d.Field]++; shown[d.Field] <= 5 {
+				fmt.Printf("  %s %s\n      player: %q\n      built:  %q\n", d.Field, d.File, d.Want, d.Got)
+			}
+		}
+		for i, f := range c.OnlyRef {
+			if i < 10 {
+				fmt.Println("  only in player db:", f)
+			}
+		}
+		for i, f := range c.OnlyBuilt {
+			if i < 10 {
+				fmt.Println("  only built:", f)
+			}
+		}
+		for _, p := range rep.Problems {
+			fmt.Println("  problem:", p.File, p.Err)
+		}
+		return nil
+	}
+	if asJSON && !write {
+		return writeJSON(rep)
+	}
+	fmt.Printf("%d entries: %d read, %d unchanged, %d added, %d removed, statistics kept for %d (%s)\n",
+		len(db.Entries), rep.Read, rep.Reused, rep.Added, rep.Removed, rep.StatsKept, took)
+	for _, p := range rep.Problems {
+		fmt.Println("  not indexed:", p.File, "-", p.Err)
+	}
+	if !write {
+		fmt.Println("dry run; pass --write to replace the player's database")
+		return nil
+	}
+	ref := tagcache.RefNone
+	if prev != nil {
+		if tf, err := tagcache.ReadTagFile(os.DirFS(dir), tagcache.TagArtist); err == nil {
+			ref = tagcache.DetectUniqueRef(tf)
+		}
+	}
+	order := binary.ByteOrder(binary.LittleEndian)
+	if prev != nil {
+		order = prev.ByteOrder
+	}
+	files, err := tagcache.Encode(db, tagcache.EncodeOptions{ByteOrder: order, UniqueRef: ref})
+	if err != nil {
+		return err
+	}
+	backups := filepath.Join(dir, "database-backups")
+	if err := tagcache.WriteDir(dir, files, tagcache.WriteOptions{BackupDir: backups}); err != nil {
+		return err
+	}
+	fmt.Printf("written to %s (previous database backed up in %s)\n", dir, backups)
 	return nil
 }
 

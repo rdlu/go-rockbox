@@ -58,6 +58,7 @@ func main() {
 	flag.Var(ts, "tool", "variant=path to a Rockbox database tool binary (repeatable)")
 	manifest := flag.String("fixture", "testdata/fixture.json", "fixture manifest")
 	out := flag.String("out", "testdata/golden", "output directory")
+	keep := flag.String("tree", "testdata/tree", "where to keep the rendered audio (for scan tests); empty to discard")
 	flag.Parse()
 	if len(ts) == 0 {
 		log.Fatal("at least one -tool variant=path is required")
@@ -112,6 +113,13 @@ func main() {
 		}
 		if err := os.Chtimes(p, mtime, mtime); err != nil {
 			log.Fatal(err)
+		}
+	}
+
+	if *keep != "" {
+		os.RemoveAll(*keep)
+		if out, err := exec.Command("cp", "-a", tree, *keep).CombinedOutput(); err != nil {
+			log.Fatalf("keep tree: %v\n%s", err, out)
 		}
 	}
 
