@@ -19,13 +19,26 @@ commands from `mise.toml` by hand.
 |---|---|
 | `mise run test` | `go test ./...`: unit, golden and example tests. Needs no audio tools. |
 | `mise run vet` | Fails if any file needs `gofmt`, then runs `go vet`. |
-| `mise run check` | `vet` and `test`; what a pull request must pass. |
+| `mise run vuln` | `govulncheck ./...`: known vulnerabilities in code this module calls. |
+| `mise run check` | `vet`, `test` and `vuln`; what CI runs and a pull request must pass. |
+| `mise run deps:outdated` | Lists direct Go modules and mise tools with newer versions. |
+| `mise run deps:update` | Updates Go modules, pins the newest mise tools, then runs `check`. |
 | `mise run fuzz` | Fuzzes the database decoder until stopped. |
 | `mise run test:player` | Round-trips a real player's database. Set `ROCKBOX_DB=<player>/.rockbox`. |
 | `mise run test:card` | Rebuilds a real card and compares every entry with the player's own database. Set `ROCKBOX_CARD=<player>`. |
 | `mise run install` | Installs `rbdb` into `$GOBIN`. |
 | `mise run oracle` | Builds Rockbox's database tool (see below). |
 | `mise run golden` | Regenerates `testdata/golden` and `testdata/tree` (see below). |
+
+### Keeping dependencies current
+
+Dependabot opens weekly pull requests for Go modules and GitHub Actions, and
+CI tests them. It does not read `mise.toml`, so update the toolchain by hand
+from time to time with `mise run deps:update`. CI also runs weekly, so a newly
+published vulnerability fails the build even when nothing changed.
+
+The `go` line in `go.mod` is the oldest Go the library supports, not the
+toolchain version. Raise it only when the code needs something newer.
 
 ## Layout
 

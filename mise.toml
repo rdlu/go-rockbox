@@ -8,7 +8,11 @@
 # does not manage. See CONTRIBUTING.md.
 
 [tools]
-go = "1.27.4" # keep in step with the go directive in go.mod
+# The toolchain used to develop and test. The go directive in go.mod is
+# separate: it is the oldest Go that users of the library need, so raise it
+# only when the code needs a newer language or library feature.
+go = "1.27.4"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.10.0"
 
 [tasks.test]
 description = "Run the unit, golden and example tests"
@@ -22,8 +26,29 @@ run = [
 ]
 
 [tasks.check]
-description = "Everything CI should run"
-depends = ["vet", "test"]
+description = "Everything CI runs"
+depends = ["vet", "test", "vuln"]
+
+[tasks.vuln]
+description = "Report known vulnerabilities in the code paths this module uses"
+run = "govulncheck ./..."
+
+[tasks."deps:outdated"]
+description = "List direct Go modules and mise tools that have newer versions"
+run = [
+  # raw: mise would otherwise read the Go template as its own
+  "{% raw %}go list -m -u -f '{{if and .Update (not .Indirect)}}{{.Path}} {{.Version}} -> {{.Update.Version}}{{end}}' all{% endraw %}",
+  "mise outdated --bump --no-global",
+]
+
+[tasks."deps:update"]
+description = "Update Go modules and pin the newest mise tools, then run the checks"
+run = [
+  "go get -u ./...",
+  "go mod tidy",
+  "mise upgrade --bump --pin --no-global",
+  "mise run check",
+]
 
 [tasks.fuzz]
 description = "Fuzz the database decoder (Ctrl-C to stop; pass -fuzztime=30s to limit)"

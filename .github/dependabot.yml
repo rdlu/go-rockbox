@@ -1,0 +1,19 @@
+# Dependabot covers the Go modules and the GitHub Actions used by CI. It does
+# not read mise.toml; run `mise run deps:update` for the toolchain.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      golang-x:
+        patterns: ["golang.org/x/*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
