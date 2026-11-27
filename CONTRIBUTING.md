@@ -41,6 +41,12 @@ testdata/tree/            the fixture rendered as audio files
 testdata/golden/          databases Rockbox's tool built from testdata/tree
 ```
 
+`testdata` has its own `go.mod`. That keeps it out of the published module:
+some fixture file names, such as the emoji one, are not valid in a Go module
+zip, and the proxy would refuse the whole module. `TestModuleFilePaths` fails
+if a file anywhere else breaks those rules. Put case clashes and odd
+characters in `testdata`, never in paths outside it.
+
 ## How the code is tested
 
 The goal is to write exactly what Rockbox writes, so the tests compare against

@@ -2,22 +2,38 @@ package tagcache
 
 import (
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode"
 )
 
-// TestNoCaseCollisions guards the module zip: the Go module proxy rejects a
-// module containing two paths that differ only in case, which would make the
-// module impossible to fetch. Fixture case clashes belong in tags, not paths.
-func TestNoCaseCollisions(t *testing.T) {
+// TestModuleFilePaths guards the module zip. The Go module proxy refuses a
+// module that contains two paths differing only in case, or a file name with
+// characters outside its allowed set (emoji, for instance), and the module
+// then cannot be fetched at all. Folders with their own go.mod (testdata) are
+// separate modules and are not checked.
+func TestModuleFilePaths(t *testing.T) {
+	const allowed = "!#$%&()+,-.=@[]^_{}~ " // golang.org/x/mod/module fileNameOK
 	seen := map[string]string{}
 	filepath.WalkDir("..", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && (d.Name() == ".git" || (strings.HasPrefix(d.Name(), ".") && p != "..")) {
-			return filepath.SkipDir
+		if p == ".." {
+			return nil
+		}
+		if d.IsDir() {
+			if _, err := os.Stat(filepath.Join(p, "go.mod")); err == nil || strings.HasPrefix(d.Name(), ".") {
+				return filepath.SkipDir
+			}
+		}
+		for _, r := range d.Name() {
+			if r < 0x80 && !(unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune(allowed, r)) ||
+				r >= 0x80 && !unicode.IsLetter(r) {
+				t.Errorf("%s: %q is not allowed in a module file path", p, r)
+			}
 		}
 		k := strings.ToLower(p)
 		if other, ok := seen[k]; ok {
