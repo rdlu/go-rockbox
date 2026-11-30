@@ -2,7 +2,8 @@ package tagcache
 
 import (
 	"io/fs"
-	"path/filepath"
+	"os"
+	"path"
 	"sort"
 	"strings"
 )
@@ -26,17 +27,22 @@ type Report struct {
 // Check compares the audio files under a player's root (the folder that
 // holds .rockbox) with the database entries. Hidden folders are skipped.
 func Check(root string, db *Database) (*Report, error) {
+	return CheckFS(os.DirFS(root), db)
+}
+
+// CheckFS is [Check] for a player reached through fsys, rooted at the
+// folder that holds .rockbox.
+func CheckFS(fsys fs.FS, db *Database) (*Report, error) {
 	disk := map[string]bool{}
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && strings.HasPrefix(d.Name(), ".") && p != root {
-			return filepath.SkipDir
+		if d.IsDir() && strings.HasPrefix(d.Name(), ".") && p != "." {
+			return fs.SkipDir
 		}
-		if !d.IsDir() && AudioExtensions[strings.ToLower(filepath.Ext(p))] {
-			rel, _ := filepath.Rel(root, p)
-			disk["/"+filepath.ToSlash(rel)] = true
+		if !d.IsDir() && AudioExtensions[strings.ToLower(path.Ext(p))] {
+			disk["/"+p] = true
 		}
 		return nil
 	})

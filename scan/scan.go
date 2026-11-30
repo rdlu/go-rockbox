@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -103,6 +104,15 @@ type Options struct {
 	Mangle bool
 	// Progress is called after each file.
 	Progress func(done, total int, file string)
+	// FS is the player's storage, rooted at the folder that holds .rockbox.
+	// Default: os.DirFS(root). Set it to index a player that isn't mounted
+	// as a local folder; folders are listed and files stat'ed through it.
+	FS fs.FS
+	// Local returns the local file to parse for a player path ("/Music/..."),
+	// which may be an identical copy (e.g. in the library the player was
+	// synced from) when reading through FS would be slow. Default: the path
+	// under root.
+	Local func(name string) (string, error)
 }
 
 // Problem is a file that could not be indexed.
@@ -123,8 +133,9 @@ type Report struct {
 }
 
 type file struct {
-	abs, name string
-	mtime     uint32
+	path  string // player path as found, before Mangle
+	name  string // player path as stored
+	mtime uint32
 }
 
 // Build indexes the audio files under root (the player's mount point).
@@ -132,7 +143,17 @@ func Build(ctx context.Context, root string, o Options) (*tagcache.Database, *Re
 	if len(o.Roots) == 0 {
 		o.Roots = []string{"/"}
 	}
-	files, err := walk(root, o.Roots)
+	fsys := o.FS
+	if fsys == nil {
+		fsys = os.DirFS(root)
+	}
+	local := o.Local
+	if local == nil {
+		local = func(name string) (string, error) {
+			return filepath.Join(root, filepath.FromSlash(name)), nil
+		}
+	}
+	files, err := walk(fsys, o.Roots)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -183,7 +204,11 @@ func Build(ctx context.Context, root string, o Options) (*tagcache.Database, *Re
 			defer wg.Done()
 			for i := range jobs {
 				f := files[i]
-				m, err := metadata.Read(f.abs)
+				var m *metadata.Metadata
+				p, err := local(f.path)
+				if err == nil {
+					m, err = metadata.Read(p)
+				}
 				if err != nil {
 					errs[i] = err
 				} else {
@@ -293,16 +318,16 @@ func copyStats(dst, src *tagcache.Entry) bool {
 // __MACOSX are skipped everywhere, Recycled and $RECYCLE.BIN at the root, and
 // database.ignore / database.unignore files switch indexing off and on for a
 // folder and its children.
-func walk(root string, roots []string) ([]file, error) {
+func walk(fsys fs.FS, roots []string) ([]file, error) {
 	var out []file
 	seen := map[string]bool{}
-	var visit func(abs, name string, add bool) error
-	visit = func(abs, name string, add bool) error {
-		ents, err := os.ReadDir(abs)
+	var visit func(name string, add bool) error
+	visit = func(name string, add bool) error {
+		ents, err := fs.ReadDir(fsys, fsName(name))
 		if err != nil {
 			return nil // unreadable folders are skipped, as on the player
 		}
-		has := func(n string) bool { _, err := os.Stat(filepath.Join(abs, n)); return err == nil }
+		has := func(n string) bool { _, err := fs.Stat(fsys, fsName(path.Join(name, n))); return err == nil }
 		ign, unign := has("database.ignore"), has("database.unignore")
 		if ign != unign {
 			add = unign
@@ -313,31 +338,30 @@ func walk(root string, roots []string) ([]file, error) {
 				(name == "/" && (n == "Recycled" || n == "$RECYCLE.BIN")) {
 				continue
 			}
-			ca, cn := filepath.Join(abs, n), path.Join(name, n)
-			info, err := os.Stat(ca) // follows links like the player
+			cn := path.Join(name, n)
+			info, err := fs.Stat(fsys, fsName(cn)) // follows links like the player
 			if err != nil {
 				continue
 			}
 			if info.IsDir() {
-				if err := visit(ca, cn, add); err != nil {
+				if err := visit(cn, add); err != nil {
 					return err
 				}
 				continue
 			}
 			if add && metadata.Recognised(n) && !seen[cn] {
 				seen[cn] = true
-				out = append(out, file{ca, cn, uint32(info.ModTime().Unix())})
+				out = append(out, file{cn, cn, uint32(info.ModTime().Unix())})
 			}
 		}
 		return nil
 	}
 	for _, r := range roots {
 		r = path.Clean("/" + r)
-		abs := filepath.Join(root, filepath.FromSlash(r))
-		if st, err := os.Stat(abs); err != nil || !st.IsDir() {
-			return nil, fmt.Errorf("scan root %s: not a folder", abs)
+		if st, err := fs.Stat(fsys, fsName(r)); err != nil || !st.IsDir() {
+			return nil, fmt.Errorf("scan root %s: not a folder", r)
 		}
-		if err := visit(abs, r, true); err != nil {
+		if err := visit(r, true); err != nil {
 			return nil, err
 		}
 	}
@@ -345,12 +369,25 @@ func walk(root string, roots []string) ([]file, error) {
 	return out, nil
 }
 
+// fsName turns a player path ("/Music/a") into an fs.FS name ("Music/a").
+func fsName(p string) string {
+	if p == "/" {
+		return "."
+	}
+	return strings.TrimPrefix(p, "/")
+}
+
 // DetectMangle reports whether the player that built prev stores names with
 // characters outside the Basic Multilingual Plane as "??" (see Options.Mangle).
 func DetectMangle(root string, prev *tagcache.Database) bool {
+	return DetectMangleFS(os.DirFS(root), prev)
+}
+
+// DetectMangleFS is [DetectMangle] for a player reached through fsys.
+func DetectMangleFS(fsys fs.FS, prev *tagcache.Database) bool {
 	if prev == nil {
 		return false
 	}
-	r, err := tagcache.Check(root, prev)
+	r, err := tagcache.CheckFS(fsys, prev)
 	return err == nil && len(r.Mangled) > 0
 }
