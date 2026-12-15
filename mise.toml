@@ -12,7 +12,7 @@
 # separate: it is the oldest Go that users of the library need, so raise it
 # only when the code needs a newer language or library feature.
 go = "1.27.5"
-"go:golang.org/x/vuln/cmd/govulncheck" = "1.10.0"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
 
 [tasks.test]
 description = "Run the unit, golden and example tests"
