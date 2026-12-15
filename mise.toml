@@ -11,7 +11,7 @@
 # The toolchain used to develop and test. The go directive in go.mod is
 # separate: it is the oldest Go that users of the library need, so raise it
 # only when the code needs a newer language or library feature.
-go = "1.27.4"
+go = "1.27.5"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.10.0"
 
 [tasks.test]
