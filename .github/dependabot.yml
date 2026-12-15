@@ -1,5 +1,5 @@
 # Dependabot covers the Go modules and the GitHub Actions used by CI. It does
-# not read mise.toml; run `mise run deps:update` for the toolchain.
+# not read mise.toml: .github/workflows/toolchain.yml bumps the toolchain.
 version: 2
 updates:
   - package-ecosystem: gomod

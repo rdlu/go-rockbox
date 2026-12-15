@@ -1,0 +1,59 @@
+# Dependabot does not read mise.toml, so this keeps the pinned toolchain
+# (Go and govulncheck) current: a Go patch release that fixes a standard
+# library vulnerability is otherwise only noticed when the weekly vulnerability
+# check in ci.yml fails. Runs before that check and opens or updates a PR.
+#
+# Needs "Allow GitHub Actions to create and approve pull requests" in the
+# repository's Actions settings.
+name: Toolchain
+
+on:
+  schedule:
+    - cron: "41 4 * * 1" # weekly, before the CI vulnerability check
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write # to start CI on the branch
+
+concurrency: toolchain
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    env:
+      BRANCH: deps/mise-toolchain
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+
+      - name: Bump the pinned tools
+        run: mise upgrade --bump --pin --no-global
+
+      - name: Check with the new tools
+        run: |
+          if git diff --quiet mise.toml; then
+            echo "mise.toml is up to date"
+          else
+            git diff mise.toml
+            echo "CHANGED=1" >> "$GITHUB_ENV"
+            mise run check
+          fi
+
+      - name: Open or update the pull request
+        if: env.CHANGED == '1'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git commit -qam "Bump the mise toolchain" -m "$(git diff HEAD -U0 mise.toml | grep '^[-+][^-+]')"
+          git push --force origin "$BRANCH"
+          if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+            gh pr create --head "$BRANCH" --title "Bump the mise toolchain" \
+              --body "Weekly bump of the tools pinned in mise.toml. \`mise run check\` passed with the new versions."
+          fi
+          # Pushes made with GITHUB_TOKEN don't trigger other workflows; a
+          # dispatch does, so the PR gets its CI status.
+          gh workflow run ci.yml --ref "$BRANCH"
