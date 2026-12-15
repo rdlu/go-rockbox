@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
 func sample() *Database {
@@ -175,8 +176,41 @@ func TestWriteDir(t *testing.T) {
 	if err := WriteDir(dir, files, WriteOptions{BackupDir: backups, KeepBackups: 2}); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := filepath.Glob(filepath.Join(backups, "tagcache-*")); len(b) != 2 || filepath.Base(b[0]) != "tagcache-20000102-000000" {
+	// Each write makes its own backup, so the two real ones are the newest
+	// and the older pair goes.
+	b, _ := filepath.Glob(filepath.Join(backups, "tagcache-*"))
+	if len(b) != 2 || strings.HasPrefix(filepath.Base(b[0]), "tagcache-2000") {
 		t.Errorf("backups not pruned to the newest 2: %v", b)
+	}
+}
+
+func TestBackupSameSecond(t *testing.T) {
+	defer func(f func() time.Time) { now = f }(now)
+	at := time.Date(2026, 12, 15, 11, 36, 10, 0, time.Local)
+	now = func() time.Time { return at }
+
+	dir, backups := t.TempDir(), t.TempDir()
+	for _, v := range []string{"one", "two", "three"} {
+		os.WriteFile(filepath.Join(dir, MasterFile), []byte(v), 0o644)
+		if err := Backup(dir, backups); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := map[string]string{
+		"tagcache-20261215-113610":    "one",
+		"tagcache-20261215-113610-02": "two",
+		"tagcache-20261215-113610-03": "three",
+	}
+	got, _ := filepath.Glob(filepath.Join(backups, "tagcache-*"))
+	if len(got) != len(want) {
+		t.Fatalf("backups: %v", got)
+	}
+	for _, g := range got {
+		n := filepath.Base(g)
+		data, _ := os.ReadFile(filepath.Join(g, MasterFile))
+		if want[n] != string(data) {
+			t.Errorf("%s holds %q, want %q", n, data, want[n])
+		}
 	}
 }
 

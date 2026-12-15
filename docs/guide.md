@@ -244,7 +244,8 @@ the player does.
 ### Restore a backup
 
 `WriteOptions.BackupDir` creates folders named
-`tagcache-YYYYMMDD-HHMMSS` that hold the old `database_*` files. To restore,
+`tagcache-YYYYMMDD-HHMMSS` that hold the old `database_*` files (a second
+backup in the same second gets `-02`, then `-03`, and so on). To restore,
 copy them back into `.rockbox`, replacing what is there. `rbdb build --write`
 keeps its backups in `.rockbox/database-backups`.
 

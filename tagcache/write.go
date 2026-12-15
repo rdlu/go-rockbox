@@ -1,8 +1,10 @@
 package tagcache
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -108,8 +110,8 @@ func Backup(dir, dest string) error {
 	if len(matches) == 0 {
 		return nil
 	}
-	to := filepath.Join(dest, "tagcache-"+time.Now().Format("20060102-150405"))
-	if err := os.MkdirAll(to, 0o755); err != nil {
+	to, err := newBackupDir(dest)
+	if err != nil {
 		return err
 	}
 	for _, m := range matches {
@@ -121,6 +123,34 @@ func Backup(dir, dest string) error {
 		}
 	}
 	return nil
+}
+
+// now is the clock used to name backups; tests replace it.
+var now = time.Now
+
+// newBackupDir creates and returns an empty folder under dest named
+// tagcache-YYYYMMDD-HHMMSS, adding -02, -03, ... when a backup made in the
+// same second already has that name, so backups never share a folder.
+// The names sort chronologically, which pruning relies on.
+func newBackupDir(dest string) (string, error) {
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		return "", err
+	}
+	base := filepath.Join(dest, "tagcache-"+now().Format("20060102-150405"))
+	for i := 1; i < 100; i++ {
+		to := base
+		if i > 1 {
+			to = fmt.Sprintf("%s-%02d", base, i)
+		}
+		err := os.Mkdir(to, 0o755)
+		if err == nil {
+			return to, nil
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return "", err
+		}
+	}
+	return "", fmt.Errorf("too many backups named %s", filepath.Base(base))
 }
 
 func copyFile(src, dst string) error {
